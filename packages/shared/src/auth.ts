@@ -21,6 +21,8 @@ export const AuthUserSchema = z.object({
   displayName: z.string().min(1),
   avatar: z.string().nullable(),
   avatarUrl: z.string().url(),
+  banner: z.string().nullable().default(null),
+  accentColor: z.number().int().nullable().default(null),
   firstLoginAt: z.string(),
   lastLoginAt: z.string(),
 });
@@ -49,6 +51,8 @@ export const LogoutResponseSchema = z.object({
 });
 export type LogoutResponse = z.infer<typeof LogoutResponseSchema>;
 
+export const DISCORD_AVATAR_4K_SIZE = 4096;
+
 /**
  * Resolves a Discord CDN avatar URL (custom or default) from user identity fields.
  */
@@ -71,4 +75,65 @@ export function buildDiscordAvatarUrl(
 
   const defaultIndex = Number((BigInt(normalizedId) >> 22n) % 6n);
   return `https://cdn.discordapp.com/embed/avatars/${defaultIndex}.png`;
+}
+
+/**
+ * Resolves a high-resolution 4K PNG Discord avatar URL (4096px for custom avatars,
+ * or Discord's default embed PNG when the user has no custom avatar hash).
+ */
+export function buildDiscordAvatarPngUrl(
+  discordId: string,
+  avatarHash: string | null | undefined,
+  fallbackAvatarUrl?: string | null,
+): string {
+  const normalizedId = SnowflakeIdSchema.parse(discordId);
+  const trimmedHash = avatarHash?.trim();
+
+  if (trimmedHash && trimmedHash.length > 0) {
+    return `https://cdn.discordapp.com/avatars/${normalizedId}/${trimmedHash}.png?size=${DISCORD_AVATAR_4K_SIZE}`;
+  }
+
+  if (
+    fallbackAvatarUrl &&
+    /^https:\/\/cdn\.discordapp\.com\/embed\/avatars\/\d+\.png(?:\?.*)?$/.test(fallbackAvatarUrl)
+  ) {
+    return fallbackAvatarUrl;
+  }
+
+  const defaultIndex = Number((BigInt(normalizedId) >> 22n) % 6n);
+  return `https://cdn.discordapp.com/embed/avatars/${defaultIndex}.png`;
+}
+
+/**
+ * Resolves a high-resolution Discord CDN banner URL when the user has a custom banner hash.
+ */
+export function buildDiscordBannerUrl(
+  discordId: string,
+  bannerHash: string | null | undefined,
+): string | null {
+  const normalizedId = SnowflakeIdSchema.parse(discordId);
+  const trimmedHash = bannerHash?.trim();
+
+  if (!trimmedHash) {
+    return null;
+  }
+
+  const ext = trimmedHash.startsWith('a_') ? 'gif' : 'png';
+  return `https://cdn.discordapp.com/banners/${normalizedId}/${trimmedHash}.${ext}?size=${DISCORD_AVATAR_4K_SIZE}`;
+}
+
+/**
+ * Converts a Discord 24-bit integer accent color to a CSS hex string (#rrggbb).
+ */
+export function formatDiscordAccentColor(accentColor: number | null | undefined): string | null {
+  if (
+    typeof accentColor !== 'number' ||
+    !Number.isInteger(accentColor) ||
+    accentColor < 0 ||
+    accentColor > 0xffffff
+  ) {
+    return null;
+  }
+
+  return `#${accentColor.toString(16).padStart(6, '0')}`;
 }

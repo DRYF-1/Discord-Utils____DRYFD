@@ -1,0 +1,161 @@
+import type { ComponentType } from 'react';
+import {
+  EmbedCardGlyph,
+  MarkdownGlyph,
+  OverviewGlyph,
+  PermissionsGlyph,
+  SettingsGlyph,
+  SnowflakeGlyph,
+  TimestampGlyph,
+  WebhookGlyph,
+  type NavIconProps,
+} from '@/components/icons/nav-icons';
+
+export type NavItemStatus = 'live' | 'planned';
+
+export interface DashboardNavItem {
+  id: string;
+  label: string;
+  href: string;
+  section: string;
+  summary: string;
+  status: NavItemStatus;
+  icon: ComponentType<NavIconProps>;
+}
+
+export interface DashboardNavGroup {
+  id: string;
+  label: string;
+  items: readonly DashboardNavItem[];
+}
+
+export const DASHBOARD_NAV_GROUPS: readonly DashboardNavGroup[] = [
+  {
+    id: 'workspace',
+    label: 'Workspace',
+    items: [
+      {
+        id: 'overview',
+        label: 'Overview',
+        href: '/dashboard',
+        section: 'Workspace',
+        summary: 'Account identity, active session health, and quick access to Discord utilities.',
+        status: 'live',
+        icon: OverviewGlyph,
+      },
+    ],
+  },
+  {
+    id: 'utilities',
+    label: 'Utilities',
+    items: [
+      {
+        id: 'snowflake',
+        label: 'Snowflake ID',
+        href: '/dashboard/snowflake',
+        section: 'Utilities',
+        summary:
+          'Decode any 64-bit Discord ID into its exact creation time, worker, process, and bitfields.',
+        status: 'live',
+        icon: SnowflakeGlyph,
+      },
+      {
+        id: 'timestamps',
+        label: 'Timestamps',
+        href: '/dashboard/timestamps',
+        section: 'Utilities',
+        summary:
+          'Generate dynamic Discord timestamp tags that automatically adapt to every member timezone.',
+        status: 'live',
+        icon: TimestampGlyph,
+      },
+      {
+        id: 'embed-builder',
+        label: 'Embed Builder',
+        href: '/dashboard/embed-builder',
+        section: 'Utilities',
+        summary:
+          'Compose rich Discord embeds visually and export clean, schema-validated JSON payloads.',
+        status: 'planned',
+        icon: EmbedCardGlyph,
+      },
+      {
+        id: 'permissions',
+        label: 'Permissions',
+        href: '/dashboard/permissions',
+        section: 'Utilities',
+        summary:
+          'Calculate and inspect Discord role and bot permission bitfields with clear flag explanations.',
+        status: 'planned',
+        icon: PermissionsGlyph,
+      },
+    ],
+  },
+  {
+    id: 'developer',
+    label: 'Developer',
+    items: [
+      {
+        id: 'webhooks',
+        label: 'Webhooks',
+        href: '/dashboard/webhooks',
+        section: 'Developer',
+        summary:
+          'Build, inspect, and test official Discord webhook payloads with structured validation.',
+        status: 'planned',
+        icon: WebhookGlyph,
+      },
+      {
+        id: 'markdown',
+        label: 'Markdown',
+        href: '/dashboard/markdown',
+        section: 'Developer',
+        summary:
+          'Preview Discord formatting syntax, code blocks, spoilers, and headings before posting.',
+        status: 'planned',
+        icon: MarkdownGlyph,
+      },
+    ],
+  },
+] as const;
+
+export const SETTINGS_NAV_ITEM: DashboardNavItem = {
+  id: 'settings',
+  label: 'Settings',
+  href: '/dashboard/settings',
+  section: 'Account',
+  summary: 'Review your Discord profile, 4K PNG avatar asset, and current session metadata.',
+  status: 'live',
+  icon: SettingsGlyph,
+};
+
+export const ALL_DASHBOARD_NAV_ITEMS: readonly DashboardNavItem[] = [
+  ...DASHBOARD_NAV_GROUPS.flatMap((group) => group.items),
+  SETTINGS_NAV_ITEM,
+];
+
+export const PLANNED_TOOL_MAP: Readonly<Record<string, DashboardNavItem>> = Object.fromEntries(
+  ALL_DASHBOARD_NAV_ITEMS.filter((item) => item.status === 'planned').map((item) => [
+    item.id,
+    item,
+  ]),
+);
+
+export function isNavItemActive(itemHref: string, pathname: string): boolean {
+  const normalizedPath = pathname.replace(/\/+$/, '') || '/';
+  if (itemHref === '/dashboard') {
+    return normalizedPath === '/dashboard';
+  }
+  return normalizedPath === itemHref || normalizedPath.startsWith(`${itemHref}/`);
+}
+
+export function resolveDashboardBreadcrumb(pathname: string): {
+  section: string;
+  page: string;
+} {
+  const matched = ALL_DASHBOARD_NAV_ITEMS.find((item) => isNavItemActive(item.href, pathname));
+  if (!matched) {
+    return { section: 'Workspace', page: 'Overview' };
+  }
+  return { section: matched.section, page: matched.label };
+}
