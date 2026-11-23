@@ -1,0 +1,64 @@
+# Security Policy
+
+## Scope and Responsible Use
+
+Discord-Utils is built strictly for educational purposes.
+
+- **No credential storage or harvesting:** This project must never request, log, store, or transmit Discord user tokens, passwords, session cookies, or private secrets.
+- **No ToS violations:** Self-botting, scraping private data, spam/raid tools, or bypassing Discord API rate limits are out of scope and not allowed.
+- **Minimal scopes:** Any future official Discord OAuth2 or Bot API feature must request only the permissions it actually needs.
+
+## Supported Versions
+
+While the project is in `0.x` development, fixes are applied to `main`.
+
+| Version               | Supported |
+| --------------------- | --------- |
+| `main` (`0.x`)        | Yes       |
+| Older commits / forks | No        |
+
+## Reporting a Vulnerability
+
+Please do not open a public GitHub issue or pull request for security vulnerabilities.
+
+Instead, report issues privately through one of these options:
+
+1. **GitHub Security Advisories (preferred):** Open a private report under **Security > Advisories > Report a vulnerability** in `DevonNetwork/Discord-Utils`.
+2. **Maintainer contact:** Reach out directly to the repository maintainers on GitHub with `[SECURITY] Discord-Utils` in the subject.
+
+### Helpful Details to Include
+
+- A short summary of the issue and its impact
+- The affected workspace (`apps/frontend`, `apps/backend`, `packages/shared`, or CI)
+- Steps to reproduce or a minimal proof of concept
+- Any suggested fix (optional)
+
+### Response Targets
+
+- Initial response: within 72 hours
+- Triage and severity review: within 7 days
+- Fix and disclosure: coordinated with the reporter once a patch is verified
+
+## Security Controls in This Repo
+
+### Backend (`apps/backend`)
+
+- **HTTP headers:** `@fastify/helmet` sets standard security headers and CSP rules.
+- **CORS:** `@fastify/cors` restricts origins to the `CORS_ORIGINS` allowlist.
+- **Rate limiting:** Global `@nestjs/throttler` guard limits repeated requests.
+- **Request limits:** Fastify enforces a 1 MiB body limit and a 30-second request timeout.
+- **Validation:** Global `ValidationPipe` (`whitelist: true`, `forbidNonWhitelisted: true`) rejects unknown fields, and Zod validates all env variables at startup.
+- **Error responses:** `AllExceptionsFilter` returns a consistent error format without leaking stack traces.
+- **Swagger docs:** Disabled in production by default unless `SWAGGER_ENABLED=true` is explicitly set.
+
+### Frontend (`apps/frontend`)
+
+- **Response headers:** Sets `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `Permissions-Policy`, and disables `X-Powered-By`.
+- **Response validation:** API calls validate returned JSON against `@discord-utils/shared` Zod schemas.
+- **Env variables:** Only non-sensitive public values may use the `NEXT_PUBLIC_` prefix.
+
+### Dependencies and Secrets
+
+- `.env`, `.env.local`, and `.env.*.local` are gitignored at the root and per workspace. Only `.env.example` templates are tracked.
+- `pnpm-lock.yaml` is committed and CI installs with `--frozen-lockfile`.
+- Run `pnpm audit` periodically when updating packages.

@@ -1,0 +1,184 @@
+# AGENTS.md
+
+Guide and engineering rules for coding agents working in the **Discord-Utils** repository. Read this before editing files, installing dependencies, or opening a pull request.
+
+## 1. Project Scope
+
+- Discord-Utils is a TypeScript monorepo containing tools that improve the Discord experience, built strictly for educational purposes.
+- Never implement self-bots, user-token extractors, credential harvesters, spam/raid tools, rate-limit bypasses, or anything that violates the Discord Terms of Service or Developer Policy. When requirements are ambiguous, stick to official Discord APIs and educational inspection/formatting tools.
+
+## 2. Monorepo Layout and Initial Setup
+
+The repository uses **pnpm workspaces** and **Turborepo**. Each app and package has its own `src/` folder and its own `.gitignore` layered on top of the root `.gitignore`.
+
+```text
+Discord-Utils/
+├── .github/
+│   ├── PULL_REQUEST_TEMPLATE.md     # PR checklist
+│   └── workflows/ci.yml             # CI: format, lint, typecheck, test, build
+├── apps/
+│   ├── frontend/                    # @discord-utils/frontend (Next.js App Router + Tailwind v4)
+│   │   ├── .env.example             # NEXT_PUBLIC_API_URL
+│   │   ├── .gitignore               # Ignores .next, out, next-env.d.ts, .env*, .turbo
+│   │   ├── eslint.config.mjs        # eslint-config-next (core-web-vitals + typescript)
+│   │   ├── next.config.ts           # Standalone output, AVIF/WebP, security headers, package opt
+│   │   ├── postcss.config.mjs       # @tailwindcss/postcss
+│   │   ├── tsconfig.json            # Extends ../../tsconfig.base.json (@/* -> ./src/*)
+│   │   └── src/
+│   │       ├── app/                 # App Router pages, layout, globals.css, loading, error, not-found
+│   │       ├── components/          # Isolated 'use client' interactive components
+│   │       └── lib/                 # Typed API client with Zod runtime validation
+│   └── backend/                     # @discord-utils/backend (NestJS + Fastify + SWC)
+│       ├── .env.example             # Server, CORS, throttler, and Swagger env vars
+│       ├── .gitignore               # Ignores dist, coverage, .env*, .turbo
+│       ├── .swcrc                   # SWC decorator metadata compilation config
+│       ├── eslint.config.mjs        # Flat ESLint + typescript-eslint rules
+│       ├── nest-cli.json            # SWC builder with typeCheck enabled
+│       ├── tsconfig.json            # Extends ../../tsconfig.base.json (CommonJS + decorators)
+│       ├── tsconfig.build.json      # Excludes tests from production dist build
+│       ├── vitest.config.mts        # Vitest + unplugin-swc for decorator-aware tests
+│       └── src/
+│           ├── main.ts              # Fastify bootstrap, Helmet, Compress, CORS, Swagger, Versioning
+│           ├── app.module.ts        # ConfigModule (Zod), ThrottlerModule, global guards/filters/interceptors
+│           ├── config/              # env.validation.ts (startup Zod schema)
+│           ├── common/
+│           │   ├── filters/         # all-exceptions.filter.ts (unified ApiError envelope)
+│           │   └── interceptors/    # logging.interceptor.ts (timing + requestId logs)
+│           └── modules/
+│               ├── health/          # GET /api/v1/health + unit spec
+│               └── snowflake/       # GET /api/v1/snowflake/:id + unit spec
+├── packages/
+│   └── shared/                      # @discord-utils/shared (Zod schemas, DTOs, pure utils)
+│       ├── .gitignore               # Ignores dist, coverage, .turbo
+│       ├── eslint.config.mjs
+│       ├── tsconfig.json
+│       ├── vitest.config.mts
+│       └── src/
+│           ├── index.ts             # Public barrel exports
+│           ├── api.ts               # HealthResponseSchema, ApiErrorSchema
+│           ├── snowflake.ts         # DISCORD_EPOCH, SnowflakeIdSchema, decodeSnowflake()
+│           └── snowflake.test.ts    # Vitest unit tests
+├── .editorconfig                    # UTF-8, LF, 2 spaces
+├── .gitignore                       # Root monorepo ignores
+├── .prettierignore / .prettierrc    # Formatting config
+├── package.json                     # Root Turborepo scripts and pnpm packageManager pin
+├── pnpm-workspace.yaml              # Declares apps/*, packages/*, and allowBuilds
+├── tsconfig.base.json               # Shared strict TypeScript baseline
+├── turbo.json                       # Task graph (build, lint, typecheck, test, dev, clean)
+├── README.md                        # Project overview and quickstart
+├── CONTRIBUTING.md                  # Contributor workflow and standards
+├── SECURITY.md                      # Security policy and controls
+└── AGENTS.md                        # This file
+```
+
+### Key Design Decisions
+
+1. **`apps/` + `packages/` split:** Keeps deployable apps (`frontend`, `backend`) separate from internal libraries (`shared`) so Turborepo can cache and run builds in dependency order (`^build`).
+2. **Per-workspace `.gitignore` and `src/`:** Each workspace isolates its own source files and build outputs while sharing root hygiene rules.
+3. **Fastify + SWC on NestJS:** Uses `@nestjs/platform-fastify` and SWC for lower HTTP overhead and fast builds/tests.
+4. **Shared Zod package (`@discord-utils/shared`):** Compiles cleanly for NestJS (CommonJS) and Next.js (`transpilePackages`) so schemas, types, and pure helpers live in one place.
+
+## 3. Common Commands
+
+Run commands from the repository root with `pnpm`:
+
+```bash
+# Install dependencies
+pnpm install
+
+# Development
+pnpm dev
+pnpm dev:frontend
+pnpm dev:backend
+
+# Full verification suite (must pass before finishing work)
+pnpm format:check
+pnpm lint
+pnpm typecheck
+pnpm test
+pnpm build
+
+# Auto-format files
+pnpm format
+
+# Install a dependency into a specific workspace
+pnpm --filter @discord-utils/frontend add <pkg>
+pnpm --filter @discord-utils/backend add <pkg>
+pnpm --filter @discord-utils/shared add <pkg>
+```
+
+## 4. Coding Rules
+
+### General and TypeScript
+
+1. **No `any`:** Do not introduce `any` or `@ts-ignore` / `@ts-expect-error`. Use `unknown` with Zod validation or explicit type guards.
+2. **Keep strict compiler options:** `tsconfig.base.json` enables `strict`, `noUncheckedIndexedAccess`, `noImplicitOverride`, and `noFallthroughCasesInSwitch`. Never weaken these flags.
+3. **Share contracts in `packages/shared`:** Put any Zod schema, DTO, enum, or pure helper used by both frontend and backend in `packages/shared/src/` and export it from `packages/shared/src/index.ts`.
+4. **Keep code clean and focused:** Write small, readable functions. Avoid dead code, commented-out blocks, and comments that just restate the syntax.
+5. **Use pnpm only:** Always install dependencies via `pnpm` so `pnpm-lock.yaml` stays in sync. Never add `package-lock.json` or `yarn.lock`.
+
+### Frontend (`apps/frontend`)
+
+1. **Server Components by default:** Keep pages and layouts as Server Components. Add `'use client'` only to leaf components that need state, effects, or browser APIs.
+2. **Validate API responses:** Parse every response in `src/lib/` with a Zod schema from `@discord-utils/shared` and accept an optional `AbortSignal`.
+3. **Keep performance settings intact:**
+   - Use `next/font` for fonts and `next/image` for raster images.
+   - Keep security headers, `poweredByHeader: false`, `compress: true`, and `output: 'standalone'` in `next.config.ts`.
+   - Avoid adding heavy client libraries when built-in APIs or CSS work.
+4. **Handle all UI states:** Cover loading, empty, validation error, and backend-offline states cleanly.
+5. **Accessibility:** Use semantic elements (`<main>`, `<header>`, `<section>`, `<button type="button">`), pair every `<input>` with a `<label>`, mark decorative icons `aria-hidden="true"`, and keep keyboard navigation intact.
+6. **Public env variables:** Never expose secrets through `NEXT_PUBLIC_*`. Add every new env variable to `apps/frontend/.env.example`.
+
+### Backend (`apps/backend`)
+
+1. **Feature modules:** Place each domain under `src/modules/<feature>/` with `<feature>.module.ts`, `<feature>.controller.ts`, `<feature>.service.ts`, DTOs, and `*.spec.ts` unit tests.
+2. **Thin controllers, testable services:** Controllers handle routing, input validation, and Swagger decorators. Business logic belongs in injectable services.
+3. **Fastify only:** The backend runs on `@nestjs/platform-fastify`, not Express. Never install Express middleware (`express`, `helmet`, `cors`, `compression`, `@types/express`). Use `@fastify/*` plugins and `FastifyRequest` / `FastifyReply`.
+4. **Validation and error handling:**
+   - Validate params, queries, and bodies with DTOs (`class-validator`) or Zod schemas from `@discord-utils/shared`.
+   - Throw NestJS `HttpException` subclasses (`BadRequestException`, `NotFoundException`, etc.) so `AllExceptionsFilter` formats responses consistently.
+   - Never expose stack traces, internal hostnames, or secrets in responses.
+5. **Typed environment config:** Register every new env var in `src/config/env.validation.ts` and document it in `apps/backend/.env.example`. Read env values through `ConfigService<AppEnv, true>`, never raw `process.env` inside modules.
+6. **Versioning and Swagger:** Keep routes under `/api/v1` and annotate controllers/handlers with `@nestjs/swagger` decorators.
+7. **Security middleware:** Keep `@fastify/helmet`, `@fastify/cors`, `@fastify/compress`, and global `ThrottlerGuard` enabled. Only adjust rate limits per route with `@Throttle()` when justified.
+
+### Testing
+
+1. **Write unit tests for new logic:**
+   - Shared schemas and helpers in `packages/shared/src/*.test.ts`.
+   - Backend controllers and services in `apps/backend/src/**/*.spec.ts`.
+   - Non-trivial frontend helpers/components in `apps/frontend`.
+2. **Cover edge cases:** Test valid inputs, boundary values, and invalid inputs.
+3. **Keep tests deterministic:** Mock external network calls so unit tests stay fast and reliable.
+
+### Git and Pull Requests
+
+1. **Never commit to `main`:** Work on a feature or fix branch (`feat/...`, `fix/...`, `chore/...`).
+2. **Conventional Commits:** Format commits as `<type>(<scope>): <imperative summary>`.
+3. **Check git status before committing:** Make sure no `.env` files, secrets, `node_modules`, `.next`, or `dist` folders are staged.
+4. **Keep docs current:** Update `README.md`, `.env.example`, and `AGENTS.md` when changing structure, scripts, endpoints, or env vars.
+
+## 5. Required Verification Before Finishing
+
+Every agent must run these five commands and verify zero errors before finishing a task or opening a PR:
+
+```bash
+pnpm format:check
+pnpm lint
+pnpm typecheck
+pnpm test
+pnpm build
+```
+
+Fix the root cause of any failure. Do not bypass lint rules, skip tests, or suppress type errors.
+
+## 6. Do Not
+
+- Do not use `npm` or `yarn` in this repo.
+- Do not install Express middleware in `apps/backend`.
+- Do not duplicate schemas or types between frontend and backend; move them to `packages/shared`.
+- Do not put `'use client'` at the top of `page.tsx` or `layout.tsx` unless required.
+- Do not read `process.env` directly inside NestJS services; use `ConfigService<AppEnv, true>`.
+- Do not log user tokens, authorization headers, cookies, or PII.
+- Do not commit `.env`, `.env.local`, or real credentials.
+- Do not build features that break Discord's Terms of Service or go outside educational use.
