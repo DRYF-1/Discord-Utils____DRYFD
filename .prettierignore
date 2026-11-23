@@ -6,4 +6,5 @@ build
 coverage
 pnpm-lock.yaml
 next-env.d.ts
+apps/frontend/AGENTS.md
 *.tsbuildinfo
