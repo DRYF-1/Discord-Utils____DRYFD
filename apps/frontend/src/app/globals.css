@@ -1,0 +1,35 @@
+@import 'tailwindcss';
+
+:root {
+  --surface-canvas: #0b0d12;
+  --surface-panel: #12151e;
+  --surface-elevated: #181c28;
+  --border-subtle: #252b3b;
+  --text-primary: #f3f5f9;
+  --text-muted: #98a2b3;
+  --accent-blurple: #5865f2;
+  --accent-blurple-hover: #4752c4;
+}
+
+@layer base {
+  html {
+    color-scheme: dark;
+    background-color: var(--surface-canvas);
+    color: var(--text-primary);
+  }
+
+  body {
+    min-height: 100dvh;
+    background-color: var(--surface-canvas);
+    color: var(--text-primary);
+    font-family: var(--font-sans), ui-sans-serif, system-ui, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  code,
+  pre,
+  .font-mono {
+    font-family: var(--font-mono), ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+}
