@@ -27,8 +27,9 @@ Discord-Utils/
 │       ├── nest-cli.json          # SWC compiler config with type checking
 │       └── src/
 │           ├── config/            # Startup Zod env validation
+│           ├── database/          # Mongoose MongoDB connection setup
 │           ├── common/            # Exception filter and HTTP logging interceptor
-│           └── modules/           # Feature modules (health, snowflake)
+│           └── modules/           # Feature modules (auth, users, sessions, oauth, health, snowflake)
 ├── packages/
 │   └── shared/                    # @discord-utils/shared (Zod schemas, DTOs, utilities)
 │       ├── .gitignore
@@ -53,18 +54,21 @@ Discord-Utils/
 ### Backend (`apps/backend`)
 
 - **Fastify Adapter:** Runs NestJS on `@nestjs/platform-fastify` with a 1 MiB body limit and 30s request timeout.
-- **Middleware:** Registers `@fastify/helmet`, `@fastify/compress` (Brotli/Gzip), allowlisted `@fastify/cors`, and global `@nestjs/throttler` rate limiting.
+- **Database & Auth:** Connects to MongoDB via `@nestjs/mongoose` with `users`, `sessions` (soft-logged-out with `isActive` / `status` history preserved), and `oauth` (AES-256-GCM encrypted Discord tokens) collections, plus official Discord OAuth2 login backed by HTTP-only session cookies (`@fastify/cookie`).
+- **Middleware:** Registers `@fastify/helmet`, `@fastify/compress` (Brotli/Gzip), `@fastify/cookie`, allowlisted `@fastify/cors`, and global `@nestjs/throttler` rate limiting.
 - **Validation and Logging:** Validates env vars at boot with Zod, applies global `ValidationPipe` (`whitelist` + `forbidNonWhitelisted`), normalizes errors through `AllExceptionsFilter`, logs request timings with request IDs, enables graceful shutdown hooks, and versions routes under `/api/v1`.
 - **Tooling and Docs:** Compiles with SWC, tests with Vitest (`unplugin-swc`), and serves Swagger docs at `/api/docs` outside production.
 
 ### Shared Package (`packages/shared`)
 
-- Holds shared Zod schemas (`HealthResponseSchema`, `ApiErrorSchema`, `SnowflakeIdSchema`), TypeScript types, and pure helpers like `decodeSnowflake` so both apps stay in sync.
+- Holds shared Zod schemas (`HealthResponseSchema`, `ApiErrorSchema`, `SnowflakeIdSchema`, `AuthMeResponseSchema`, `LogoutResponseSchema`), TypeScript types, and pure helpers like `decodeSnowflake` and `buildDiscordAvatarUrl` so both apps stay in sync.
 
 ## Requirements
 
 - Node.js `>= 22.0.0`
 - pnpm `>= 10.0.0`
+- MongoDB (local instance or MongoDB Atlas)
+- A Discord Developer Application (OAuth2 Client ID & Secret) for Discord sign-in
 
 ## Getting Started
 
@@ -114,11 +118,15 @@ Run these from the repository root:
 
 ## API Endpoints
 
-| Method | Path                    | Description                                                                                            |
-| ------ | ----------------------- | ------------------------------------------------------------------------------------------------------ |
-| `GET`  | `/api/v1/health`        | Returns service status, version, environment, and uptime                                               |
-| `GET`  | `/api/v1/snowflake/:id` | Decodes a 64-bit Discord Snowflake ID into timestamp, worker, process, increment, and binary bitfields |
-| `GET`  | `/api/docs`             | Swagger UI (disabled in production by default)                                                         |
+| Method | Path                            | Description                                                                                            |
+| ------ | ------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| `GET`  | `/api/v1/health`                | Returns service status, version, environment, and uptime                                               |
+| `GET`  | `/api/v1/snowflake/:id`         | Decodes a 64-bit Discord Snowflake ID into timestamp, worker, process, increment, and binary bitfields |
+| `GET`  | `/api/v1/auth/discord`          | Starts Discord OAuth2 sign-in with CSRF state cookie                                                   |
+| `GET`  | `/api/v1/auth/discord/callback` | Exchanges Discord OAuth2 code, persists `users`/`oauth`/`sessions`, sets session cookie, redirects     |
+| `GET`  | `/api/v1/auth/me`               | Validates active session cookie, updates `lastActiveAt`, and returns current user + session summary    |
+| `POST` | `/api/v1/auth/logout`           | Marks the session inactive (`isActive: false`, `status: 'logged_out'`) without deleting it             |
+| `GET`  | `/api/docs`                     | Swagger UI (disabled in production by default)                                                         |
 
 ## Docs
 

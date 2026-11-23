@@ -1,0 +1,146 @@
+import type { ConfigService } from '@nestjs/config';
+import { Types, type Model } from 'mongoose';
+import { describe, expect, it, vi } from 'vitest';
+import type { AppEnv } from '../../config/env.validation';
+import type { SessionDocument } from './schemas/session.schema';
+import { SessionsService } from './sessions.service';
+
+function createConfigStub(ttlMs = 3_600_000): ConfigService<AppEnv, true> {
+  return {
+    get: (key: keyof AppEnv) => {
+      if (key === 'SESSION_TTL_MS') {
+        return ttlMs;
+      }
+      return undefined;
+    },
+  } as unknown as ConfigService<AppEnv, true>;
+}
+
+describe('SessionsService', () => {
+  it('creates a new active session storing a hashed token and login metadata', async () => {
+    const createMock = vi.fn().mockImplementation((doc: Record<string, unknown>) =>
+      Promise.resolve({
+        _id: new Types.ObjectId(),
+        ...doc,
+      }),
+    );
+
+    const modelStub = {
+      create: createMock,
+    } as unknown as Model<SessionDocument>;
+
+    const service = new SessionsService(modelStub, createConfigStub(60_000));
+    const userId = new Types.ObjectId();
+    const now = new Date('2026-11-23T05:00:00.000Z');
+
+    const result = await service.createSession(
+      {
+        userId,
+        discordId: '175928847299117063',
+        ipAddress: '203.0.113.10',
+        userAgent: 'Mozilla/5.0 TestBrowser',
+      },
+      now,
+    );
+
+    expect(result.rawToken).toBeTruthy();
+    expect(createMock).toHaveBeenCalledTimes(1);
+
+    const inserted = createMock.mock.calls[0]?.[0] as Record<string, unknown>;
+    expect(inserted.tokenHash).toBe(service.hashSessionToken(result.rawToken));
+    expect(inserted.tokenHash).not.toBe(result.rawToken);
+    expect(inserted.isActive).toBe(true);
+    expect(inserted.status).toBe('active');
+    expect(inserted.firstLoginAt).toEqual(now);
+    expect(inserted.lastActiveAt).toEqual(now);
+    expect(inserted.expiresAt).toEqual(new Date('2026-11-23T05:01:00.000Z'));
+    expect(inserted.loggedOutAt).toBeNull();
+    expect(inserted.ipAddress).toBe('203.0.113.10');
+    expect(inserted.lastIpAddress).toBe('203.0.113.10');
+    expect(inserted.userAgent).toBe('Mozilla/5.0 TestBrowser');
+  });
+
+  it('marks an expired session inactive without deleting it and returns null', async () => {
+    const sessionId = new Types.ObjectId();
+    const findOneExec = vi.fn().mockResolvedValue({
+      _id: sessionId,
+      isActive: true,
+      status: 'active',
+      expiresAt: new Date('2026-11-23T04:00:00.000Z'),
+    });
+    const updateOneExec = vi.fn().mockResolvedValue({ modifiedCount: 1 });
+    const updateOneMock = vi.fn().mockReturnValue({ exec: updateOneExec });
+    const deleteOneMock = vi.fn();
+
+    const modelStub = {
+      findOne: vi.fn().mockReturnValue({ exec: findOneExec }),
+      updateOne: updateOneMock,
+      deleteOne: deleteOneMock,
+    } as unknown as Model<SessionDocument>;
+
+    const service = new SessionsService(modelStub, createConfigStub());
+    const now = new Date('2026-11-23T05:00:00.000Z');
+    const result = await service.validateAndTouchSession('raw-token', '198.51.100.7', now);
+
+    expect(result).toBeNull();
+    expect(deleteOneMock).not.toHaveBeenCalled();
+    expect(updateOneMock).toHaveBeenCalledWith(
+      { _id: sessionId },
+      {
+        $set: {
+          isActive: false,
+          status: 'expired',
+          loggedOutAt: now,
+          logoutReason: 'expired',
+          lastActiveAt: now,
+          lastIpAddress: '198.51.100.7',
+        },
+      },
+    );
+  });
+
+  it('marks a session logged out without deleting the database record', async () => {
+    const updatedDoc = {
+      sessionId: 'sess-123',
+      isActive: false,
+      status: 'logged_out',
+    };
+    const findOneAndUpdateExec = vi.fn().mockResolvedValue(updatedDoc);
+    const findOneAndUpdateMock = vi.fn().mockReturnValue({ exec: findOneAndUpdateExec });
+    const deleteOneMock = vi.fn();
+
+    const modelStub = {
+      findOneAndUpdate: findOneAndUpdateMock,
+      deleteOne: deleteOneMock,
+    } as unknown as Model<SessionDocument>;
+
+    const service = new SessionsService(modelStub, createConfigStub());
+    const now = new Date('2026-11-23T06:00:00.000Z');
+    const result = await service.markSessionLoggedOut(
+      'raw-session-token',
+      '198.51.100.9',
+      'user_logout',
+      now,
+    );
+
+    expect(result).toEqual(updatedDoc);
+    expect(deleteOneMock).not.toHaveBeenCalled();
+    expect(findOneAndUpdateMock).toHaveBeenCalledWith(
+      {
+        tokenHash: service.hashSessionToken('raw-session-token'),
+        isActive: true,
+      },
+      {
+        $set: {
+          isActive: false,
+          status: 'logged_out',
+          loggedOutAt: now,
+          logoutReason: 'user_logout',
+          lastActiveAt: now,
+          lastIpAddress: '198.51.100.9',
+        },
+      },
+      { returnDocument: 'after' },
+    );
+  });
+});

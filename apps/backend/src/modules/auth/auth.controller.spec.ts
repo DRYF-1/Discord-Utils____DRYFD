@@ -1,0 +1,169 @@
+import { HttpStatus, UnauthorizedException } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { Test } from '@nestjs/testing';
+import type { FastifyReply, FastifyRequest } from 'fastify';
+import { describe, expect, it, vi } from 'vitest';
+import { AuthController } from './auth.controller';
+import { AuthService } from './auth.service';
+
+function createConfigValueMap() {
+  const map: Record<string, unknown> = {
+    NODE_ENV: 'test',
+    FRONTEND_URL: 'http://localhost:3000',
+    SESSION_COOKIE_NAME: 'du_session',
+    SESSION_TTL_MS: 604_800_000,
+  };
+
+  return {
+    get: (key: string) => map[key],
+  };
+}
+
+function createReplyStub() {
+  return {
+    setCookie: vi.fn().mockReturnThis(),
+    clearCookie: vi.fn().mockReturnThis(),
+    redirect: vi.fn().mockReturnThis(),
+  } as unknown as FastifyReply & {
+    setCookie: ReturnType<typeof vi.fn>;
+    clearCookie: ReturnType<typeof vi.fn>;
+    redirect: ReturnType<typeof vi.fn>;
+  };
+}
+
+describe('AuthController', () => {
+  it('redirects to login error page if Discord OAuth is not configured', async () => {
+    const authServiceMock = {
+      isDiscordOAuthConfigured: vi.fn().mockReturnValue(false),
+    };
+
+    const moduleRef = await Test.createTestingModule({
+      controllers: [AuthController],
+      providers: [
+        { provide: AuthService, useValue: authServiceMock },
+        { provide: ConfigService, useValue: createConfigValueMap() },
+      ],
+    }).compile();
+
+    const controller = moduleRef.get(AuthController);
+    const reply = createReplyStub();
+
+    controller.startDiscordLogin(reply);
+
+    expect(reply.redirect).toHaveBeenCalledWith(
+      'http://localhost:3000/login?error=oauth_not_configured',
+      HttpStatus.FOUND,
+    );
+  });
+
+  it('sets OAuth state cookie and redirects to Discord when configured', async () => {
+    const authServiceMock = {
+      isDiscordOAuthConfigured: vi.fn().mockReturnValue(true),
+      createAuthorizationRequest: vi.fn().mockReturnValue({
+        state: 'state-hex-token',
+        authorizeUrl: 'https://discord.com/oauth2/authorize?client_id=123&state=state-hex-token',
+      }),
+    };
+
+    const moduleRef = await Test.createTestingModule({
+      controllers: [AuthController],
+      providers: [
+        { provide: AuthService, useValue: authServiceMock },
+        { provide: ConfigService, useValue: createConfigValueMap() },
+      ],
+    }).compile();
+
+    const controller = moduleRef.get(AuthController);
+    const reply = createReplyStub();
+
+    controller.startDiscordLogin(reply);
+
+    expect(reply.setCookie).toHaveBeenCalledWith(
+      'du_oauth_state',
+      'state-hex-token',
+      expect.objectContaining({ httpOnly: true, sameSite: 'lax', path: '/' }),
+    );
+    expect(reply.redirect).toHaveBeenCalledWith(
+      'https://discord.com/oauth2/authorize?client_id=123&state=state-hex-token',
+      HttpStatus.FOUND,
+    );
+  });
+
+  it('sets HTTP-only session cookie and redirects to /dashboard on successful callback', async () => {
+    const authServiceMock = {
+      verifyOAuthState: vi.fn().mockReturnValue(true),
+      completeDiscordCallback: vi.fn().mockResolvedValue({
+        rawToken: 'new-session-token',
+        auth: { authenticated: true },
+      }),
+    };
+
+    const moduleRef = await Test.createTestingModule({
+      controllers: [AuthController],
+      providers: [
+        { provide: AuthService, useValue: authServiceMock },
+        { provide: ConfigService, useValue: createConfigValueMap() },
+      ],
+    }).compile();
+
+    const controller = moduleRef.get(AuthController);
+    const reply = createReplyStub();
+    const request = {
+      cookies: { du_oauth_state: 'expected-state' },
+      ip: '127.0.0.1',
+      headers: { 'user-agent': 'Vitest' },
+    } as unknown as FastifyRequest;
+
+    await controller.handleDiscordCallback(
+      'valid-code',
+      'expected-state',
+      undefined,
+      request,
+      reply,
+    );
+
+    expect(reply.clearCookie).toHaveBeenCalledWith('du_oauth_state', expect.any(Object));
+    expect(reply.setCookie).toHaveBeenCalledWith(
+      'du_session',
+      'new-session-token',
+      expect.objectContaining({ httpOnly: true, sameSite: 'lax', path: '/' }),
+    );
+    expect(reply.redirect).toHaveBeenCalledWith(
+      'http://localhost:3000/dashboard',
+      HttpStatus.FOUND,
+    );
+  });
+
+  it('clears stale session cookie on 401 from /auth/me and clears cookie on /auth/logout', async () => {
+    const authServiceMock = {
+      getAuthenticatedProfile: vi.fn().mockRejectedValue(new UnauthorizedException('Expired')),
+      logout: vi.fn().mockResolvedValue({
+        success: true,
+        loggedOutAt: '2026-11-23T06:00:00.000Z',
+      }),
+    };
+
+    const moduleRef = await Test.createTestingModule({
+      controllers: [AuthController],
+      providers: [
+        { provide: AuthService, useValue: authServiceMock },
+        { provide: ConfigService, useValue: createConfigValueMap() },
+      ],
+    }).compile();
+
+    const controller = moduleRef.get(AuthController);
+    const reply = createReplyStub();
+    const request = {
+      cookies: { du_session: 'stale-token' },
+      ip: '127.0.0.1',
+      headers: {},
+    } as unknown as FastifyRequest;
+
+    await expect(controller.getCurrentUser(request, reply)).rejects.toThrow(UnauthorizedException);
+    expect(reply.clearCookie).toHaveBeenCalledWith('du_session', expect.any(Object));
+
+    const logoutResult = await controller.logout(request, reply);
+    expect(logoutResult.success).toBe(true);
+    expect(authServiceMock.logout).toHaveBeenCalledWith('stale-token', '127.0.0.1');
+  });
+});

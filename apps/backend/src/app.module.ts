@@ -1,3 +1,4 @@
+import { resolve } from 'node:path';
 import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { APP_FILTER, APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
@@ -5,6 +6,8 @@ import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { AllExceptionsFilter } from './common/filters/all-exceptions.filter';
 import { LoggingInterceptor } from './common/interceptors/logging.interceptor';
 import { validateEnv, type AppEnv } from './config/env.validation';
+import { DatabaseModule } from './database/database.module';
+import { AuthModule } from './modules/auth/auth.module';
 import { HealthModule } from './modules/health/health.module';
 import { SnowflakeModule } from './modules/snowflake/snowflake.module';
 
@@ -13,6 +16,7 @@ import { SnowflakeModule } from './modules/snowflake/snowflake.module';
     ConfigModule.forRoot({
       isGlobal: true,
       cache: true,
+      envFilePath: [resolve(process.cwd(), '.env'), resolve(__dirname, '..', '.env')],
       validate: validateEnv,
     }),
     ThrottlerModule.forRootAsync({
@@ -24,6 +28,8 @@ import { SnowflakeModule } from './modules/snowflake/snowflake.module';
         },
       ],
     }),
+    DatabaseModule,
+    AuthModule,
     HealthModule,
     SnowflakeModule,
   ],

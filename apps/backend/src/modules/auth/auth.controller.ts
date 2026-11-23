@@ -1,0 +1,207 @@
+import type {} from '@fastify/cookie';
+import {
+  Controller,
+  Get,
+  HttpCode,
+  HttpStatus,
+  Logger,
+  Post,
+  Query,
+  Req,
+  Res,
+  UnauthorizedException,
+} from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import {
+  ApiFoundResponse,
+  ApiOkResponse,
+  ApiOperation,
+  ApiTags,
+  ApiUnauthorizedResponse,
+} from '@nestjs/swagger';
+import { Throttle } from '@nestjs/throttler';
+import type { AuthErrorCode, AuthMeResponse, LogoutResponse } from '@discord-utils/shared';
+import type { FastifyReply, FastifyRequest } from 'fastify';
+import type { AppEnv } from '../../config/env.validation';
+import { AuthService } from './auth.service';
+
+const OAUTH_STATE_COOKIE_NAME = 'du_oauth_state';
+const OAUTH_STATE_TTL_SECONDS = 600;
+
+@ApiTags('Auth')
+@Controller('auth')
+export class AuthController {
+  private readonly logger = new Logger(AuthController.name);
+
+  constructor(
+    private readonly authService: AuthService,
+    private readonly configService: ConfigService<AppEnv, true>,
+  ) {}
+
+  @Get('discord')
+  @Throttle({ default: { ttl: 60_000, limit: 20 } })
+  @ApiOperation({
+    summary: 'Initiate Discord OAuth2 sign-in',
+    description:
+      'Sets a CSRF state cookie and redirects the browser to Discord OAuth2 authorization.',
+  })
+  @ApiFoundResponse({ description: 'Redirects to Discord OAuth2 authorization screen' })
+  startDiscordLogin(@Res() reply: FastifyReply): FastifyReply {
+    if (!this.authService.isDiscordOAuthConfigured()) {
+      return reply.redirect(this.buildLoginErrorUrl('oauth_not_configured'), HttpStatus.FOUND);
+    }
+
+    const { state, authorizeUrl } = this.authService.createAuthorizationRequest();
+
+    reply.setCookie(OAUTH_STATE_COOKIE_NAME, state, {
+      httpOnly: true,
+      sameSite: 'lax',
+      secure: this.isSecureCookie(),
+      path: '/',
+      maxAge: OAUTH_STATE_TTL_SECONDS,
+    });
+
+    return reply.redirect(authorizeUrl, HttpStatus.FOUND);
+  }
+
+  @Get('discord/callback')
+  @Throttle({ default: { ttl: 60_000, limit: 20 } })
+  @ApiOperation({
+    summary: 'Handle Discord OAuth2 callback',
+    description:
+      'Verifies OAuth state, exchanges the authorization code for Discord tokens, persists user/oauth/session records in MongoDB, sets an HTTP-only session cookie, and redirects to the dashboard.',
+  })
+  @ApiFoundResponse({ description: 'Redirects to the frontend dashboard or login error state' })
+  async handleDiscordCallback(
+    @Query('code') code: string | undefined,
+    @Query('state') state: string | undefined,
+    @Query('error') oauthError: string | undefined,
+    @Req() request: FastifyRequest,
+    @Res() reply: FastifyReply,
+  ): Promise<FastifyReply> {
+    const expectedState = request.cookies?.[OAUTH_STATE_COOKIE_NAME];
+
+    reply.clearCookie(OAUTH_STATE_COOKIE_NAME, {
+      httpOnly: true,
+      sameSite: 'lax',
+      secure: this.isSecureCookie(),
+      path: '/',
+    });
+
+    if (oauthError) {
+      const errorCode: AuthErrorCode =
+        oauthError === 'access_denied' ? 'access_denied' : 'oauth_failed';
+      return reply.redirect(this.buildLoginErrorUrl(errorCode), HttpStatus.FOUND);
+    }
+
+    if (!code || !this.authService.verifyOAuthState(expectedState, state)) {
+      return reply.redirect(this.buildLoginErrorUrl('invalid_state'), HttpStatus.FOUND);
+    }
+
+    try {
+      const result = await this.authService.completeDiscordCallback(code, {
+        ipAddress: this.extractClientIp(request),
+        userAgent: this.extractUserAgent(request),
+      });
+
+      const sessionCookieName = this.configService.get('SESSION_COOKIE_NAME', { infer: true });
+      const sessionTtlMs = this.configService.get('SESSION_TTL_MS', { infer: true });
+
+      reply.setCookie(sessionCookieName, result.rawToken, {
+        httpOnly: true,
+        sameSite: 'lax',
+        secure: this.isSecureCookie(),
+        path: '/',
+        maxAge: Math.floor(sessionTtlMs / 1000),
+      });
+
+      const frontendUrl = this.configService.get('FRONTEND_URL', { infer: true });
+      return reply.redirect(`${frontendUrl}/dashboard`, HttpStatus.FOUND);
+    } catch (error: unknown) {
+      const reason = error instanceof Error ? error.message : 'Unknown OAuth callback error';
+      this.logger.warn(`Discord OAuth callback failed: ${reason}`);
+      return reply.redirect(this.buildLoginErrorUrl('oauth_failed'), HttpStatus.FOUND);
+    }
+  }
+
+  @Get('me')
+  @ApiOperation({
+    summary: 'Get the currently signed-in user and active session',
+    description:
+      'Validates the HTTP-only session cookie against MongoDB, updates lastActiveAt, and returns the user profile.',
+  })
+  @ApiOkResponse({ description: 'Authenticated user and active session summary' })
+  @ApiUnauthorizedResponse({ description: 'Missing, logged out, or expired session' })
+  async getCurrentUser(
+    @Req() request: FastifyRequest,
+    @Res({ passthrough: true }) reply: FastifyReply,
+  ): Promise<AuthMeResponse> {
+    const sessionCookieName = this.configService.get('SESSION_COOKIE_NAME', { infer: true });
+    const rawToken = request.cookies?.[sessionCookieName];
+
+    try {
+      return await this.authService.getAuthenticatedProfile(
+        rawToken,
+        this.extractClientIp(request),
+      );
+    } catch (error: unknown) {
+      if (error instanceof UnauthorizedException && rawToken) {
+        this.clearSessionCookie(reply);
+      }
+      throw error;
+    }
+  }
+
+  @Post('logout')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Sign out of the current session',
+    description:
+      'Marks the session document as inactive (isActive=false, status=logged_out) in MongoDB without deleting it and clears the session cookie.',
+  })
+  @ApiOkResponse({ description: 'Session marked as logged out and cookie cleared' })
+  async logout(
+    @Req() request: FastifyRequest,
+    @Res({ passthrough: true }) reply: FastifyReply,
+  ): Promise<LogoutResponse> {
+    const sessionCookieName = this.configService.get('SESSION_COOKIE_NAME', { infer: true });
+    const rawToken = request.cookies?.[sessionCookieName];
+
+    const result = await this.authService.logout(rawToken, this.extractClientIp(request));
+    this.clearSessionCookie(reply);
+
+    return result;
+  }
+
+  private clearSessionCookie(reply: FastifyReply): void {
+    const sessionCookieName = this.configService.get('SESSION_COOKIE_NAME', { infer: true });
+    reply.clearCookie(sessionCookieName, {
+      httpOnly: true,
+      sameSite: 'lax',
+      secure: this.isSecureCookie(),
+      path: '/',
+    });
+  }
+
+  private isSecureCookie(): boolean {
+    return this.configService.get('NODE_ENV', { infer: true }) === 'production';
+  }
+
+  private buildLoginErrorUrl(errorCode: AuthErrorCode): string {
+    const frontendUrl = this.configService.get('FRONTEND_URL', { infer: true });
+    return `${frontendUrl}/login?error=${encodeURIComponent(errorCode)}`;
+  }
+
+  private extractClientIp(request: FastifyRequest): string | null {
+    return request.ip?.trim() || null;
+  }
+
+  private extractUserAgent(request: FastifyRequest): string | null {
+    const header = request.headers['user-agent'];
+    if (typeof header !== 'string') {
+      return null;
+    }
+    const trimmed = header.trim();
+    return trimmed.length > 0 ? trimmed.slice(0, 512) : null;
+  }
+}
