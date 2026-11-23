@@ -87,8 +87,8 @@ export function DashboardShell({ children }: DashboardShellProps) {
             </div>
           </header>
 
-          <main className="flex-1 px-4 py-7 sm:px-8 sm:py-8">
-            <div className="mx-auto w-full max-w-5xl">{children}</div>
+          <main className="flex-1 px-5 py-7 sm:px-8 sm:py-8 lg:px-10">
+            <div className="w-full">{children}</div>
           </main>
         </div>
       </div>
@@ -106,33 +106,35 @@ function DashboardLoadingSkeleton() {
       <div className="hidden h-dvh w-[264px] shrink-0 flex-col justify-between border-r border-white/[0.07] bg-[#121318] p-4 lg:flex">
         <div className="space-y-6">
           <div className="flex items-center gap-3 pb-2">
-            <div className="h-9 w-9 animate-pulse rounded-full bg-white/[0.08]" />
+            <div className="h-9 w-9 rounded-full bg-white/[0.08]" />
             <div className="space-y-1.5">
-              <div className="h-3.5 w-24 animate-pulse rounded bg-white/[0.08]" />
-              <div className="h-2.5 w-20 animate-pulse rounded bg-white/[0.05]" />
+              <div className="h-3.5 w-24 rounded bg-white/[0.08]" />
+              <div className="h-2.5 w-20 rounded bg-white/[0.05]" />
             </div>
           </div>
           <div className="space-y-2">
-            <div className="h-9 w-full animate-pulse rounded-[10px] bg-white/[0.06]" />
-            <div className="h-9 w-full animate-pulse rounded-[10px] bg-white/[0.04]" />
-            <div className="h-9 w-full animate-pulse rounded-[10px] bg-white/[0.04]" />
+            <div className="h-9 w-full rounded-[10px] bg-white/[0.06]" />
+            <div className="h-9 w-full rounded-[10px] bg-white/[0.04]" />
+            <div className="h-9 w-full rounded-[10px] bg-white/[0.04]" />
           </div>
         </div>
-        <div className="h-14 w-full animate-pulse rounded-xl bg-white/[0.06]" />
+        <div className="h-14 w-full rounded-xl bg-white/[0.06]" />
       </div>
 
       <div className="flex flex-1 flex-col">
         <div className="flex h-14 items-center border-b border-white/[0.06] px-6 sm:px-8">
-          <div className="h-6 w-36 animate-pulse rounded-full bg-white/[0.06]" />
+          <div className="h-6 w-36 rounded-full bg-white/[0.06]" />
         </div>
-        <div className="mx-auto w-full max-w-5xl space-y-6 px-4 py-8 sm:px-8">
-          <div className="h-8 w-36 animate-pulse rounded-lg bg-white/[0.08]" />
-          <div className="max-w-2xl overflow-hidden rounded-2xl border border-white/[0.06] bg-[#121318]">
-            <div className="h-44 w-full animate-pulse bg-white/[0.05]" />
-            <div className="space-y-4 px-7 pb-7">
-              <div className="-mt-12 h-24 w-24 animate-pulse rounded-full bg-white/[0.08] ring-[6px] ring-[#121318]" />
-              <div className="h-6 w-48 animate-pulse rounded bg-white/[0.07]" />
-              <div className="h-4 w-32 animate-pulse rounded bg-white/[0.05]" />
+        <div className="w-full space-y-6 px-5 py-8 sm:px-8 lg:px-10">
+          <div className="h-8 w-36 rounded-lg bg-white/[0.08]" />
+          <div className="w-full overflow-hidden rounded-2xl border border-white/[0.06] bg-[#121318]">
+            <div className="h-52 w-full bg-white/[0.05] sm:h-60 lg:h-64" />
+            <div className="flex flex-wrap items-end gap-6 px-6 pb-8 sm:px-8 lg:px-10">
+              <div className="-mt-16 h-32 w-32 rounded-full bg-white/[0.08] ring-[8px] ring-[#121318]" />
+              <div className="space-y-2 pb-2">
+                <div className="h-7 w-52 rounded bg-white/[0.07]" />
+                <div className="h-4 w-32 rounded bg-white/[0.05]" />
+              </div>
             </div>
           </div>
         </div>

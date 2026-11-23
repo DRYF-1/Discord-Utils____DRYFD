@@ -48,7 +48,7 @@ export function SnowflakeWorkspace() {
   const readableUtc = decoded ? `${formatUtcTimestamp(decoded.isoTimestamp)} UTC` : '';
 
   return (
-    <div className="du-fade-in space-y-6">
+    <div className="space-y-6">
       <header className="space-y-1.5">
         <h1 className="text-2xl font-medium tracking-[-0.03em] text-white sm:text-3xl">
           Snowflake ID Inspector
