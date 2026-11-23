@@ -19,6 +19,7 @@
       "inputs": ["src/**", "test/**", "package.json", "tsconfig*.json"]
     },
     "dev": {
+      "dependsOn": ["^build"],
       "cache": false,
       "persistent": true
     },

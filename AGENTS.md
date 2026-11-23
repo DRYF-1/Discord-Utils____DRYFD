@@ -38,13 +38,18 @@ Discord-Utils/
 │       ├── tsconfig.build.json      # Excludes tests from production dist build
 │       ├── vitest.config.mts        # Vitest + unplugin-swc for decorator-aware tests
 │       └── src/
-│           ├── main.ts              # Fastify bootstrap, Helmet, Compress, CORS, Swagger, Versioning
-│           ├── app.module.ts        # ConfigModule (Zod), ThrottlerModule, global guards/filters/interceptors
+│           ├── main.ts              # Fastify bootstrap, Helmet, Compress, Cookie, CORS, Swagger, Versioning
+│           ├── app.module.ts        # ConfigModule (Zod), DatabaseModule, ThrottlerModule, global guards/filters/interceptors
 │           ├── config/              # env.validation.ts (startup Zod schema)
+│           ├── database/            # database.module.ts (Mongoose async connection)
 │           ├── common/
 │           │   ├── filters/         # all-exceptions.filter.ts (unified ApiError envelope)
 │           │   └── interceptors/    # logging.interceptor.ts (timing + requestId logs)
 │           └── modules/
+│               ├── auth/            # Discord OAuth2 (/api/v1/auth/*) + unit specs
+│               ├── users/           # Mongoose `users` schema and UsersService
+│               ├── sessions/        # Mongoose `sessions` schema (soft-logout history) + unit spec
+│               ├── oauth/           # Mongoose `oauth` schema + AES-256-GCM token encryption + unit spec
 │               ├── health/          # GET /api/v1/health + unit spec
 │               └── snowflake/       # GET /api/v1/snowflake/:id + unit spec
 ├── packages/
@@ -56,6 +61,8 @@ Discord-Utils/
 │       └── src/
 │           ├── index.ts             # Public barrel exports
 │           ├── api.ts               # HealthResponseSchema, ApiErrorSchema
+│           ├── auth.ts              # AuthUserSchema, AuthMeResponseSchema, LogoutResponseSchema, buildDiscordAvatarUrl()
+│           ├── auth.test.ts         # Vitest unit tests
 │           ├── snowflake.ts         # DISCORD_EPOCH, SnowflakeIdSchema, decodeSnowflake()
 │           └── snowflake.test.ts    # Vitest unit tests
 ├── .editorconfig                    # UTF-8, LF, 2 spaces

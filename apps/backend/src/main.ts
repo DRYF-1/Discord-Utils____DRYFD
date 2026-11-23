@@ -1,5 +1,6 @@
 import 'reflect-metadata';
 import compress from '@fastify/compress';
+import cookie from '@fastify/cookie';
 import cors from '@fastify/cors';
 import helmet from '@fastify/helmet';
 import { Logger, ValidationPipe, VersioningType } from '@nestjs/common';
@@ -21,9 +22,6 @@ async function bootstrap(): Promise<void> {
       bodyLimit: 1_048_576, // 1 MiB
       requestTimeout: 30_000,
     }),
-    {
-      bufferLogs: true,
-    },
   );
 
   const config = app.get<ConfigService<AppEnv, true>>(ConfigService);
@@ -31,8 +29,13 @@ async function bootstrap(): Promise<void> {
   const host = config.get('HOST', { infer: true });
   const port = config.get('PORT', { infer: true });
   const corsOrigins = config.get('CORS_ORIGINS', { infer: true });
+  const sessionSecret = config.get('SESSION_SECRET', { infer: true });
   const swaggerFlag = config.get('SWAGGER_ENABLED', { infer: true });
   const swaggerEnabled = swaggerFlag ?? nodeEnv !== 'production';
+
+  await app.register(cookie, {
+    secret: sessionSecret,
+  });
 
   await app.register(helmet, {
     contentSecurityPolicy: swaggerEnabled

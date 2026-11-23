@@ -1,33 +1,26 @@
 'use client';
 
-import Link from 'next/link';
 import { DiscordMark } from '@/components/icons/ui-icons';
-import { PREVIEW_USER, type LoginFlowState } from './login-config';
+import type { LoginFlowState } from './login-config';
 
 interface OAuthStagePreviewProps {
   flowState: LoginFlowState;
   onApprove: () => void;
   onCancel: () => void;
-  onSignOut: () => void;
 }
 
-export function OAuthStagePreview({
-  flowState,
-  onApprove,
-  onCancel,
-  onSignOut,
-}: OAuthStagePreviewProps) {
+export function OAuthStagePreview({ flowState, onApprove, onCancel }: OAuthStagePreviewProps) {
   return (
     <div className="du-ray-stage flex flex-1 items-center justify-center p-10 lg:p-14">
       {flowState === 'idle' ? (
         <DiscordEmblemStage />
       ) : (
         <div className="du-stage-window du-fade-in relative z-10 w-full max-w-md overflow-hidden rounded-xl">
-          {flowState === 'authorizing' ? (
-            <ConsentCard onApprove={onApprove} onCancel={onCancel} />
-          ) : (
-            <ConnectedCard onSignOut={onSignOut} />
-          )}
+          <ConsentCard
+            isRedirecting={flowState === 'redirecting'}
+            onApprove={onApprove}
+            onCancel={onCancel}
+          />
         </div>
       )}
     </div>
@@ -47,11 +40,12 @@ function DiscordEmblemStage() {
 }
 
 interface ConsentCardProps {
+  isRedirecting: boolean;
   onApprove: () => void;
   onCancel: () => void;
 }
 
-export function ConsentCard({ onApprove, onCancel }: ConsentCardProps) {
+export function ConsentCard({ isRedirecting, onApprove, onCancel }: ConsentCardProps) {
   return (
     <div className="space-y-6 p-6" aria-live="polite">
       <div className="flex items-center gap-3.5">
@@ -65,68 +59,26 @@ export function ConsentCard({ onApprove, onCancel }: ConsentCardProps) {
       </div>
 
       <p className="rounded-lg border border-white/10 bg-white/[0.03] p-4 text-sm leading-relaxed text-[#d4d0dc]">
-        Discord-Utils will access your public display name and avatar so your workspace feels like
-        yours.
+        You will be redirected to Discord to authorize Discord-Utils and return directly to your
+        dashboard.
       </p>
 
       <div className="flex items-center gap-3">
         <button
           type="button"
           onClick={onApprove}
-          className="flex-1 rounded-lg bg-white px-4 py-2.5 text-sm font-medium text-[#16171d] transition hover:bg-[#e5e4e7] active:scale-[0.98]"
+          disabled={isRedirecting}
+          className="flex-1 rounded-lg bg-white px-4 py-2.5 text-sm font-medium text-[#16171d] transition hover:bg-[#e5e4e7] active:scale-[0.98] disabled:cursor-wait disabled:opacity-70"
         >
-          Continue
+          {isRedirecting ? 'Redirecting to Discord...' : 'Continue'}
         </button>
         <button
           type="button"
           onClick={onCancel}
-          className="rounded-lg border border-[#3b3440] px-4 py-2.5 text-sm font-medium text-white transition hover:border-white/50 active:scale-[0.98]"
+          disabled={isRedirecting}
+          className="rounded-lg border border-[#3b3440] px-4 py-2.5 text-sm font-medium text-white transition hover:border-white/50 active:scale-[0.98] disabled:opacity-50"
         >
           Cancel
-        </button>
-      </div>
-    </div>
-  );
-}
-
-export function ConnectedCard({ onSignOut }: { onSignOut: () => void }) {
-  return (
-    <div className="space-y-6 p-6" aria-live="polite">
-      <div className="flex items-center justify-between gap-3">
-        <div className="flex items-center gap-3.5">
-          <span className="flex h-11 w-11 items-center justify-center rounded-xl border border-white/15 bg-[#16171d] font-mono text-sm font-semibold text-white">
-            {PREVIEW_USER.initials}
-          </span>
-          <div>
-            <p className="text-base font-medium text-white">{PREVIEW_USER.displayName}</p>
-            <p className="text-xs text-[#867e8e]">
-              {PREVIEW_USER.handle} | Joined {PREVIEW_USER.memberSince}
-            </p>
-          </div>
-        </div>
-        <span className="inline-flex items-center gap-1.5 rounded-md bg-[#22ff73]/10 px-2.5 py-1 font-mono text-[11px] text-[#22ff73]">
-          <span className="h-1.5 w-1.5 rounded-full bg-[#22ff73]" />
-          Connected
-        </span>
-      </div>
-
-      <p className="text-sm leading-relaxed text-[#867e8e]">
-        You are signed in with your preview profile. Head to the main page to try the tools.
-      </p>
-
-      <div className="flex items-center gap-3">
-        <Link
-          href="/"
-          className="flex-1 rounded-lg bg-white px-4 py-2.5 text-center text-sm font-medium text-[#16171d] transition hover:bg-[#e5e4e7] active:scale-[0.98]"
-        >
-          Open Discord-Utils
-        </Link>
-        <button
-          type="button"
-          onClick={onSignOut}
-          className="rounded-lg border border-[#3b3440] px-4 py-2.5 text-sm font-medium text-white transition hover:border-white/50 active:scale-[0.98]"
-        >
-          Sign out
         </button>
       </div>
     </div>

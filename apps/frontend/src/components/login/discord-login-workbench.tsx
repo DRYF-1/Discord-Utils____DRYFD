@@ -1,12 +1,54 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { useRouter } from 'next/navigation';
+import type { AuthErrorCode } from '@discord-utils/shared';
 import { DiscordMark } from '@/components/icons/ui-icons';
-import type { LoginFlowState } from './login-config';
-import { ConnectedCard, ConsentCard, OAuthStagePreview } from './oauth-stage-preview';
+import { fetchCurrentUser, getDiscordLoginUrl } from '@/lib/api-client';
+import { AUTH_ERROR_MESSAGES, type LoginFlowState } from './login-config';
+import { ConsentCard, OAuthStagePreview } from './oauth-stage-preview';
 
-export function DiscordLoginWorkbench() {
+interface DiscordLoginWorkbenchProps {
+  initialError?: AuthErrorCode | null;
+}
+
+export function DiscordLoginWorkbench({ initialError = null }: DiscordLoginWorkbenchProps) {
+  const router = useRouter();
   const [flowState, setFlowState] = useState<LoginFlowState>('idle');
+  const [errorCode, setErrorCode] = useState<AuthErrorCode | null>(initialError);
+
+  useEffect(() => {
+    const controller = new AbortController();
+
+    void fetchCurrentUser(controller.signal)
+      .then((session) => {
+        if (session) {
+          router.replace('/dashboard');
+        }
+      })
+      .catch(() => {
+        // Backend may be offline or request aborted; stay on the sign-in screen.
+      });
+
+    return () => {
+      controller.abort();
+    };
+  }, [router]);
+
+  const handleOpenConsent = () => {
+    setErrorCode(null);
+    setFlowState('confirming');
+  };
+
+  const handleApprove = () => {
+    setErrorCode(null);
+    setFlowState('redirecting');
+    window.location.assign(getDiscordLoginUrl());
+  };
+
+  const handleCancel = () => {
+    setFlowState('idle');
+  };
 
   return (
     <div className="du-frame-ticks mx-auto flex w-full max-w-[90rem] flex-1 flex-col border-x border-[#3b3440] lg:grid lg:grid-cols-2">
@@ -32,19 +74,28 @@ export function DiscordLoginWorkbench() {
             </p>
           </div>
 
+          {errorCode ? (
+            <div
+              role="alert"
+              className="rounded-lg border border-red-400/30 bg-red-500/10 px-4 py-3 text-sm leading-relaxed text-red-200"
+            >
+              {AUTH_ERROR_MESSAGES[errorCode]}
+            </div>
+          ) : null}
+
           <div className="space-y-3 pt-1">
             <button
               type="button"
-              onClick={() => setFlowState('authorizing')}
-              disabled={flowState === 'authorizing'}
+              onClick={handleOpenConsent}
+              disabled={flowState !== 'idle'}
               className="du-primary-button w-full sm:w-auto"
             >
               <DiscordMark className="h-4 w-5 text-[#7d88ff]" />
               <span>
-                {flowState === 'authorizing'
-                  ? 'Waiting for confirmation...'
-                  : flowState === 'authenticated'
-                    ? 'Switch Discord account'
+                {flowState === 'redirecting'
+                  ? 'Redirecting to Discord...'
+                  : flowState === 'confirming'
+                    ? 'Waiting for confirmation...'
                     : 'Continue with Discord'}
               </span>
             </button>
@@ -55,14 +106,11 @@ export function DiscordLoginWorkbench() {
 
           {flowState !== 'idle' ? (
             <div className="du-fade-in overflow-hidden rounded-xl border border-[#3b3440] bg-[#111111] lg:hidden">
-              {flowState === 'authorizing' ? (
-                <ConsentCard
-                  onApprove={() => setFlowState('authenticated')}
-                  onCancel={() => setFlowState('idle')}
-                />
-              ) : (
-                <ConnectedCard onSignOut={() => setFlowState('idle')} />
-              )}
+              <ConsentCard
+                isRedirecting={flowState === 'redirecting'}
+                onApprove={handleApprove}
+                onCancel={handleCancel}
+              />
             </div>
           ) : null}
         </div>
@@ -71,9 +119,8 @@ export function DiscordLoginWorkbench() {
       <section aria-label="Discord brand stage" className="hidden lg:flex lg:flex-col">
         <OAuthStagePreview
           flowState={flowState}
-          onApprove={() => setFlowState('authenticated')}
-          onCancel={() => setFlowState('idle')}
-          onSignOut={() => setFlowState('idle')}
+          onApprove={handleApprove}
+          onCancel={handleCancel}
         />
       </section>
     </div>
