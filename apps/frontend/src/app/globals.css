@@ -74,6 +74,37 @@
   }
 }
 
+@keyframes du-popover-enter {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.975);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes du-drawer-enter {
+  from {
+    opacity: 0.7;
+    transform: translateX(-100%);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes du-backdrop-enter {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
 /* Architectural 6px corner tick marks at grid intersections */
 .du-frame-ticks {
   position: relative;
@@ -261,6 +292,18 @@
   animation: du-enter 420ms var(--ease-fluid) both;
 }
 
+.du-popover-in {
+  animation: du-popover-enter 160ms var(--ease-fluid) both;
+}
+
+.du-drawer-in {
+  animation: du-drawer-enter 240ms var(--ease-fluid) both;
+}
+
+.du-backdrop-in {
+  animation: du-backdrop-enter 180ms ease-out both;
+}
+
 .du-header-chrome {
   background-color: rgba(22, 23, 29, 0.88);
   backdrop-filter: blur(12px);
@@ -275,7 +318,10 @@
     animation: none;
   }
 
-  .du-fade-in {
+  .du-fade-in,
+  .du-popover-in,
+  .du-drawer-in,
+  .du-backdrop-in {
     animation: none;
   }
 

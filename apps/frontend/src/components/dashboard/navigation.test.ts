@@ -1,0 +1,44 @@
+import { describe, expect, it } from 'vitest';
+import { isNavItemActive, PLANNED_TOOL_MAP, resolveDashboardBreadcrumb } from './navigation';
+
+describe('dashboard navigation helpers', () => {
+  it('matches exact overview path without matching subroutes', () => {
+    expect(isNavItemActive('/dashboard', '/dashboard')).toBe(true);
+    expect(isNavItemActive('/dashboard', '/dashboard/')).toBe(true);
+    expect(isNavItemActive('/dashboard', '/dashboard/snowflake')).toBe(false);
+  });
+
+  it('matches nested utility paths accurately', () => {
+    expect(isNavItemActive('/dashboard/snowflake', '/dashboard/snowflake')).toBe(true);
+    expect(isNavItemActive('/dashboard/snowflake', '/dashboard/snowflake/details')).toBe(true);
+    expect(isNavItemActive('/dashboard/timestamps', '/dashboard/snowflake')).toBe(false);
+  });
+
+  it('resolves section and page breadcrumbs for every route', () => {
+    expect(resolveDashboardBreadcrumb('/dashboard')).toEqual({
+      section: 'Workspace',
+      page: 'Overview',
+    });
+    expect(resolveDashboardBreadcrumb('/dashboard/snowflake')).toEqual({
+      section: 'Utilities',
+      page: 'Snowflake ID',
+    });
+    expect(resolveDashboardBreadcrumb('/dashboard/settings')).toEqual({
+      section: 'Account',
+      page: 'Settings',
+    });
+    expect(resolveDashboardBreadcrumb('/dashboard/unknown')).toEqual({
+      section: 'Workspace',
+      page: 'Overview',
+    });
+  });
+
+  it('indexes planned tools by slug for dynamic route lookup', () => {
+    expect(Object.keys(PLANNED_TOOL_MAP)).toEqual([
+      'embed-builder',
+      'permissions',
+      'webhooks',
+      'markdown',
+    ]);
+  });
+});

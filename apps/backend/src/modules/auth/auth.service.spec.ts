@@ -56,6 +56,8 @@ describe('AuthService', () => {
         displayName: 'Devon',
         avatar: 'abc123',
         avatarUrl: 'https://cdn.discordapp.com/avatars/175928847299117063/abc123.png?size=128',
+        banner: 'banner789',
+        accentColor: 0x5865f2,
         firstLoginAt,
         lastLoginAt,
       }),
@@ -87,6 +89,8 @@ describe('AuthService', () => {
 
     expect(result.rawToken).toBe('session-cookie-token');
     expect(result.auth.user.displayName).toBe('Devon');
+    expect(result.auth.user.banner).toBe('banner789');
+    expect(result.auth.user.accentColor).toBe(0x5865f2);
     expect(result.auth.session.isActive).toBe(true);
     expect(usersService.upsertFromDiscord).toHaveBeenCalledTimes(1);
     expect(oauthService.upsertDiscordTokens).toHaveBeenCalledWith(
