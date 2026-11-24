@@ -1,11 +1,18 @@
 'use client';
 
-import { useState, type ReactNode } from 'react';
+import { useCallback, useState, useSyncExternalStore, type ReactNode } from 'react';
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
 import { MenuLinesGlyph, SidebarPanelGlyph } from '@/components/icons/nav-icons';
+import { AddAccountModal } from './add-account-modal';
 import { DashboardAuthProvider, useDashboardSessionLoader } from './dashboard-auth-context';
-import { resolveDashboardBreadcrumb } from './navigation';
+import {
+  clampSidebarWidth,
+  getClientSidebarWidthSnapshot,
+  getServerSidebarWidthSnapshot,
+  SIDEBAR_DEFAULT_WIDTH,
+  subscribeSidebarWidth,
+  writeStoredSidebarWidth,
+} from './sidebar-layout';
 import { SidebarNav } from './sidebar-nav';
 
 interface DashboardShellProps {
@@ -13,9 +20,30 @@ interface DashboardShellProps {
 }
 
 export function DashboardShell({ children }: DashboardShellProps) {
-  const pathname = usePathname();
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [dragSidebarWidth, setDragSidebarWidth] = useState<number | null>(null);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const storedSidebarWidth = useSyncExternalStore(
+    subscribeSidebarWidth,
+    getClientSidebarWidthSnapshot,
+    getServerSidebarWidthSnapshot,
+  );
+  const sidebarWidth = dragSidebarWidth ?? storedSidebarWidth;
+
+  const handleSidebarResize = useCallback((nextWidth: number) => {
+    setDragSidebarWidth(clampSidebarWidth(nextWidth));
+  }, []);
+
+  const handleSidebarResizeEnd = useCallback((finalWidth: number) => {
+    writeStoredSidebarWidth(finalWidth);
+    setDragSidebarWidth(null);
+  }, []);
+
+  const handleResetSidebarWidth = useCallback(() => {
+    writeStoredSidebarWidth(SIDEBAR_DEFAULT_WIDTH);
+    setDragSidebarWidth(null);
+  }, []);
+
   const { state, retry, logout, isLoggingOut, logoutError, clearLogoutError } =
     useDashboardSessionLoader();
 
@@ -26,8 +54,6 @@ export function DashboardShell({ children }: DashboardShellProps) {
   if (state.status === 'error') {
     return <DashboardSessionError message={state.message} onRetry={retry} />;
   }
-
-  const breadcrumb = resolveDashboardBreadcrumb(pathname);
 
   return (
     <DashboardAuthProvider
@@ -40,13 +66,21 @@ export function DashboardShell({ children }: DashboardShellProps) {
       <div className="flex min-h-dvh bg-[#16171d] text-white">
         <SidebarNav
           collapsed={sidebarCollapsed}
+          width={sidebarWidth}
+          onResize={handleSidebarResize}
+          onResizeEnd={handleSidebarResizeEnd}
+          onResetWidth={handleResetSidebarWidth}
           onToggleCollapse={() => setSidebarCollapsed((current) => !current)}
           mobileOpen={mobileNavOpen}
           onCloseMobile={() => setMobileNavOpen(false)}
         />
 
         <div className="flex min-w-0 flex-1 flex-col">
-          <header className="sticky top-0 z-20 flex h-14 shrink-0 items-center border-b border-white/[0.06] bg-[#16171d]/90 px-4 backdrop-blur-md sm:px-8">
+          <header
+            className={`sticky top-0 z-20 flex h-14 shrink-0 items-center border-b border-white/[0.06] bg-[#16171d]/90 px-4 backdrop-blur-md sm:px-8 ${
+              sidebarCollapsed ? '' : 'lg:hidden'
+            }`}
+          >
             <div className="flex min-w-0 items-center gap-2.5">
               <button
                 type="button"
@@ -72,18 +106,6 @@ export function DashboardShell({ children }: DashboardShellProps) {
               >
                 <SidebarPanelGlyph className="h-[17px] w-[17px] shrink-0" />
               </button>
-
-              <nav aria-label="Breadcrumb" className="min-w-0">
-                <ol className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-white/[0.08] bg-[#1c1d25] px-3 py-1 text-xs">
-                  <li className="truncate text-[#867e8e]">{breadcrumb.section}</li>
-                  <li aria-hidden="true" className="text-[#565261]">
-                    /
-                  </li>
-                  <li aria-current="page" className="truncate font-medium text-white">
-                    {breadcrumb.page}
-                  </li>
-                </ol>
-              </nav>
             </div>
           </header>
 
@@ -92,6 +114,7 @@ export function DashboardShell({ children }: DashboardShellProps) {
           </main>
         </div>
       </div>
+      <AddAccountModal />
     </DashboardAuthProvider>
   );
 }
@@ -103,7 +126,7 @@ function DashboardLoadingSkeleton() {
       aria-label="Loading workspace"
       className="flex min-h-dvh bg-[#16171d] text-white"
     >
-      <div className="hidden h-dvh w-[264px] shrink-0 flex-col justify-between border-r border-white/[0.07] bg-[#121318] p-4 lg:flex">
+      <div className="hidden h-dvh w-[328px] shrink-0 flex-col justify-between border-r border-white/[0.07] bg-[#121318] p-4 lg:flex">
         <div className="space-y-6">
           <div className="flex items-center gap-3 pb-2">
             <div className="h-9 w-9 rounded-full bg-white/[0.08]" />
@@ -122,8 +145,8 @@ function DashboardLoadingSkeleton() {
       </div>
 
       <div className="flex flex-1 flex-col">
-        <div className="flex h-14 items-center border-b border-white/[0.06] px-6 sm:px-8">
-          <div className="h-6 w-36 rounded-full bg-white/[0.06]" />
+        <div className="flex h-14 items-center border-b border-white/[0.06] px-4 sm:px-8 lg:hidden">
+          <div className="h-8 w-8 rounded-lg bg-white/[0.06]" />
         </div>
         <div className="w-full space-y-6 px-5 py-8 sm:px-8 lg:px-10">
           <div className="h-8 w-36 rounded-lg bg-white/[0.08]" />
