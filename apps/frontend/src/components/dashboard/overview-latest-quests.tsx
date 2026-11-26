@@ -1,8 +1,10 @@
 'use client';
 
 import { useMemo, useSyncExternalStore } from 'react';
-import Link from 'next/link';
 import { isQuestExpired, normalizeDiscordQuest, type NormalizedQuest } from '@discord-utils/shared';
+import { useT } from 'next-i18next/client';
+import { LocalizedLink, useAppLanguage } from '@/components/i18n/localized-link';
+import { getLocalizedQuestEyebrow, getLocalizedQuestRewardHeading } from '@/lib/quest-i18n';
 import {
   getClientQuestsCacheSnapshot,
   getFreshCachedQuestsFromStore,
@@ -24,8 +26,14 @@ function newestFirst(quests: readonly NormalizedQuest[]): NormalizedQuest[] {
 }
 
 function LatestQuestTile({ quest }: { quest: NormalizedQuest }) {
+  const { t } = useT('quests');
+  const language = useAppLanguage();
+  const translateQuest = (key: string, options: Record<string, unknown>) => t(key, options);
+  const localizedEyebrow = getLocalizedQuestEyebrow(quest, translateQuest);
+  const localizedRewardHeading = getLocalizedQuestRewardHeading(quest, language, translateQuest);
+
   return (
-    <Link
+    <LocalizedLink
       href="/dashboard/quests"
       className="group flex flex-col overflow-hidden rounded-xl bg-[#121318] transition-transform duration-300 ease-out outline-none hover:-translate-y-1 focus-visible:-translate-y-1"
     >
@@ -41,11 +49,13 @@ function LatestQuestTile({ quest }: { quest: NormalizedQuest }) {
           <QuestLogotype quest={quest} />
           <div className="flex items-center justify-between gap-2 text-[12px]">
             <span className="flex min-w-0 items-center gap-1.5">
-              <span className="text-[#949ba4]">Promoted by</span>
+              <span className="text-[#949ba4]">{t('card.promotedBy')}</span>
               <VerifiedPartnerBadge className="size-[13px] shrink-0" />
               <span className="truncate font-medium text-[#f2f3f5]">{quest.sponsor}</span>
             </span>
-            <span className="shrink-0 text-[#949ba4] tabular-nums">Ends {quest.endsLabel}</span>
+            <span className="shrink-0 text-[#949ba4] tabular-nums">
+              {t('card.ends', { date: quest.endsLabel })}
+            </span>
           </div>
         </div>
       </div>
@@ -54,26 +64,29 @@ function LatestQuestTile({ quest }: { quest: NormalizedQuest }) {
         <QuestRewardArtwork quest={quest} />
         <div className="min-w-0">
           <p className="truncate text-[11px] font-bold tracking-[0.025em] text-[#949cf7] uppercase">
-            {quest.eyebrow}
+            {localizedEyebrow}
           </p>
           {quest.rewardCategory === 'orbs' ? (
             <p className="mt-0.5 flex items-center gap-1.5 text-[14px] font-semibold text-[#f2f3f5]">
-              Claim
+              {t('card.claim')}
               <DiscordOrbInlineGlyph className="size-[14px] shrink-0" />
-              <span className="truncate">{quest.rewardName}</span>
+              <span dir="ltr" className="truncate">
+                {quest.rewardName}
+              </span>
             </p>
           ) : (
             <p className="mt-0.5 line-clamp-1 text-[14px] font-semibold text-[#f2f3f5]">
-              {quest.rewardHeading}
+              {localizedRewardHeading}
             </p>
           )}
         </div>
       </div>
-    </Link>
+    </LocalizedLink>
   );
 }
 
 export function OverviewLatestQuests() {
+  const { t } = useT('dashboard');
   const { activeConnectedAccount } = useDashboardAuth();
   const cache = useSyncExternalStore(
     subscribeQuestsCache,
@@ -101,17 +114,15 @@ export function OverviewLatestQuests() {
       <div className="flex items-end justify-between gap-4">
         <div>
           <h2 id="latest-quests-heading" className="text-lg font-semibold tracking-[-0.02em]">
-            Latest Quests
+            {t('overview.latestQuests')}
           </h2>
           <p className="mt-0.5 text-[13px] text-[#949ba4]">
-            {isLive
-              ? 'The newest Quests on your active account.'
-              : 'Sample Quests. Connect an account to see your own.'}
+            {isLive ? t('overview.latestLiveSubtitle') : t('overview.latestSampleSubtitle')}
           </p>
         </div>
-        <Link href="/dashboard/quests" className="du-btn du-btn-neutral shrink-0">
-          View all
-        </Link>
+        <LocalizedLink href="/dashboard/quests" className="du-btn du-btn-neutral shrink-0">
+          {t('overview.viewAll')}
+        </LocalizedLink>
       </div>
 
       {quests.length ? (
@@ -122,7 +133,7 @@ export function OverviewLatestQuests() {
         </div>
       ) : (
         <p className="rounded-xl bg-[#121318] px-4 py-8 text-center text-[13px] text-[#949ba4]">
-          No active Quests right now. Check back soon.
+          {t('overview.noActiveQuests')}
         </p>
       )}
     </section>
